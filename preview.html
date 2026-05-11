@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AZ-Kvíz: Právo a Stát</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=Montserrat:wght@400;600;700&display=swap');
+
+        :root {
+            --law-blue: #1e3a8a;
+            --justice-gold: #b45309;
+        }
+
+        body {
+            background-color: #f8fafc;
+            font-family: 'Montserrat', sans-serif;
+            color: #0f172a;
+        }
+
+        .title-font { 
+            font-family: 'Playfair Display', serif; 
+            letter-spacing: 0.05em;
+        }
+
+        .board-border {
+            border: 12px solid #e2e8f0;
+            border-radius: 28px;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.1);
+            background: white;
+        }
+
+        .hexagon-container { display: flex; flex-direction: column; align-items: center; user-select: none; }
+        .hex-row { display: flex; justify-content: center; margin-top: -12px; }
+
+        .hex-outline {
+            width: 62px; height: 70px;
+            background-color: #f1f5f9;
+            clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
+            display: flex; align-items: center; justify-content: center;
+            margin: 3px; transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .hexagon {
+            width: 56px; height: 64px;
+            background-color: white;
+            clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
+            display: flex; align-items: center; justify-content: center;
+            cursor: pointer; font-weight: 700; font-size: 1.3rem; color: #94a3b8;
+        }
+
+        .player1 .hexagon { background-color: var(--law-blue); color: white; }
+        .player2 .hexagon { background-color: var(--justice-gold); color: white; }
+        .neutral .hexagon { background-color: #475569; color: white; }
+
+        .modal {
+            display: none; position: fixed; inset: 0;
+            background: rgba(15, 23, 42, 0.85); backdrop-filter: blur(8px);
+            z-index: 100; justify-content: center; align-items: center; padding: 1rem;
+        }
+
+        .quiz-card {
+            background-color: white; padding: 2.5rem; border-radius: 24px;
+            max-width: 600px; width: 100%; box-shadow: 0 25px 60px rgba(0,0,0,0.3);
+        }
+
+        .option-btn {
+            transition: all 0.2s; border: 2px solid #f1f5f9;
+            background-color: #f8fafc; padding: 1.1rem; border-radius: 12px;
+            font-weight: 600; text-align: left;
+        }
+        .option-btn:hover { background-color: #eff6ff; border-color: #3b82f6; transform: translateX(5px); }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-center p-4">
+
+    <div class="w-full max-w-4xl board-border overflow-hidden">
+        <header class="bg-slate-900 p-8 text-white flex flex-col md:flex-row justify-between items-center border-b-4 border-amber-600">
+            <div class="text-center md:text-left">
+                <h1 class="text-4xl font-black title-font uppercase">Právo a <span class="text-amber-500">Stát</span></h1>
+                <p class="text-xs font-medium tracking-widest opacity-70 mt-1 uppercase">Občanská výchova • Interaktivní kvíz</p>
+            </div>
+            
+            <div class="flex gap-4 mt-6 md:mt-0">
+                <div id="p1-ui" class="bg-blue-900/50 p-3 rounded-lg border-2 border-transparent transition-all">
+                    <div class="text-lg font-bold">⚖️ ZÁKON</div>
+                </div>
+                <div id="p2-ui" class="bg-amber-900/50 p-3 rounded-lg border-2 border-transparent transition-all">
+                    <div class="text-lg font-bold">🏛️ PRÁVO</div>
+                </div>
+            </div>
+        </header>
+
+        <div class="p-6 md:p-10 flex flex-col lg:flex-row gap-10 items-center justify-center bg-white">
+            <div class="hexagon-container" id="board"></div>
+
+            <div class="flex-1 w-full max-w-xs space-y-4">
+                <div class="bg-slate-50 p-6 rounded-2xl border border-slate-200">
+                    <div id="status-display" class="text-center font-bold text-lg mb-4 text-slate-600 uppercase tracking-tighter">...</div>
+                    <div class="grid gap-2">
+                        <button onclick="switchPlayer()" class="py-3 bg-white border border-slate-300 hover:bg-slate-100 rounded-xl font-bold transition-all shadow-sm">Předat tah</button>
+                        <button onclick="confirmReset()" class="py-3 bg-red-50 text-red-700 font-bold rounded-xl hover:bg-red-100 transition-all">Restartovat</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="quiz-modal" class="modal">
+        <div class="quiz-card">
+            <div id="modal-team-indicator" class="h-2 w-20 mb-6 rounded-full"></div>
+            <h2 id="question-text" class="text-2xl font-bold mb-8 text-slate-900 leading-snug"></h2>
+            <div id="timer-display" class="text-center text-red-600 font-bold text-xl mb-4">10</div><div id="options-grid" class="grid gap-3"></div>
+        </div>
+    </div>
+
+    <div id="win-modal" class="modal">
+        <div class="bg-white p-12 text-center rounded-3xl shadow-2xl max-w-sm w-full border-t-8 border-amber-500">
+            <div class="text-7xl mb-6">📜</div>
+            <h2 class="text-3xl font-black mb-2 title-font uppercase">Vítězství!</h2>
+            <p id="win-text" class="text-slate-600 mb-8 font-medium"></p>
+            <button onclick="resetGame()" class="w-full py-4 bg-slate-900 text-white font-bold rounded-xl shadow-lg hover:bg-black transition-all">NOVÉ JEDNÁNÍ</button>
+        </div>
+    </div>
+
+    <script>
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        function playSound(type) {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain); gain.connect(audioCtx.destination);
+            const now = audioCtx.currentTime;
+
+            if (type === 'correct') {
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(523, now);
+                osc.frequency.exponentialRampToValueAtTime(783, now + 0.1);
+                gain.gain.setValueAtTime(0.1, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.3);
+                osc.start(); osc.stop(now + 0.3);
+            } else if (type === 'wrong') {
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(150, now);
+                osc.frequency.linearRampToValueAtTime(100, now + 0.2);
+                gain.gain.setValueAtTime(0.1, now);
+                gain.gain.linearRampToValueAtTime(0.01, now + 0.2);
+                osc.start(); osc.stop(now + 0.2);
+            } else if (type === 'win') {
+                [523, 659, 783, 1046].forEach((f, i) => {
+                    const o = audioCtx.createOscillator();
+                    const g = audioCtx.createGain();
+                    o.connect(g); g.connect(audioCtx.destination);
+                    o.frequency.setValueAtTime(f, now + i*0.1);
+                    g.gain.setValueAtTime(0.1, now + i*0.1);
+                    g.gain.exponentialRampToValueAtTime(0.01, now + i*0.1 + 0.5);
+                    o.start(now + i*0.1); o.stop(now + i*0.1 + 0.5);
+                });
+            }
+        }
+
+        const questions = [
+            { q: "Jaký je nejvyšší zákon České republiky?", a: "Ústava ČR", o: ["Občanský zákoník", "Ústava ČR", "Trestní zákon", "Školní řád"] },
+            { q: "Kdo stojí v čele České republiky a má výkonnou moc?", a: "Premiér", o: ["Premiér", "Prezident", "Předseda Senátu", "Král"] },
+            { q: "Od kolika let mají občané ČR právo volit?", a: "18 let", o: ["15 let", "18 let", "21 let", "16 let"] },
+            { q: "Jak se nazývá parlamentní dolní komora v ČR?", a: "Poslanecká sněmovna", o: ["Senát", "Poslanecká sněmovna", "Vláda", "Magistrát"] },
+            { q: "Která moc v ČR vydává a schvaluje zákony?", a: "Zákonodárná", o: ["Výkonná", "Soudní", "Zákonodárná", "Policejní"] },
+            { q: "Jak se jmenuje dokument chránící základní práva a svobody?", a: "Listina základních práv a svobod", o: ["Deklarace nezávislosti", "Listina základních práv a svobod", "Magna Charta", "Smlouva o EU"] },
+            { q: "Kdo tvoří výkonnou moc ve státě?", a: "Vláda a prezident", o: ["Soudy", "Vláda a prezident", "Parlament", "Policie"] },
+            { q: "Jak dlouhé je funkční období prezidenta ČR?", a: "5 let", o: ["4 roky", "5 let", "6 let", "Doživotně"] },
+            { q: "Kolik senátorů má Parlament ČR?", a: "81", o: ["200", "81", "150", "120"] },
+            { q: "Který soud v ČR rozhoduje o souladu zákonů s Ústavou?", a: "Ústavní soud", o: ["Nejvyšší soud", "Krajský soud", "Ústavní soud", "Městský soud"] },
+            { q: "Co je to demokracie?", a: "Vláda lidu", o: ["Vláda krále", "Vláda lidu", "Vláda silnějšího", "Bezvládí"] },
+            { q: "Jak se nazývá hlavní město ČR?", a: "Praha", o: ["Brno", "Praha", "Plzeň", "Ostrava"] },
+            { q: "Kdo je autorem státní hymny ČR?", a: "Škroup a Tyl", o: ["Smetana a Dvořák", "Škroup a Tyl", "Janáček", "Karel Gott"] },
+            { q: "Který symbol mezi tyto nepatří?", a: "Koruna", o: ["Státní znak", "Vlajka", "Hymna", "Koruna"] },
+            { q: "Jak se nazývá společenství 27 evropských států?", a: "Evropská unie", o: ["OSN", "NATO", "Evropská unie", "Visegrádská čtyřka"] },
+            { q: "Co znamená zkratka PČR?", a: "Policie České republiky", o: ["Právo České republiky", "Policie České republiky", "Parlament ČR", "Politika ČR"] },
+            { q: "Kdo jmenuje premiéra (předsedu vlády)?", a: "Prezident", o: ["Lid ve volbách", "Prezident", "Předseda Senátu", "Soudci"] },
+            { q: "Jak se říká změně Ústavy?", a: "Novela", o: ["Petice", "Novela", "Referendum", "Cenzura"] },
+            { q: "Který orgán dbá na bezpečnost a pořádek v obci?", a: "Obecní policie", o: ["Armáda", "Obecní policie", "Soudy", "Vláda"] },
+            { q: "Co je to trestný čin?", a: "Závažné porušení zákona", o: ["Dopravní přestupek", "Závažné porušení zákona", "Pozdní příchod do školy", "Lhaní kamarádovi"] },
+            { q: "Jak často se konají volby do Poslanecké sněmovny?", a: "Každé 4 roky", o: ["Každých 5 let", "Každé 4 roky", "Každých 6 let", "Každý rok"] },
+            { q: "Kdo je to 'ombudsman'?", a: "Veřejný ochránce práv", o: ["Soudce", "Veřejný ochránce práv", "Ministr školství", "Policejní ředitel"] },
+            { q: "Jaká je základní jednotka státu?", a: "Obec", o: ["Kraj", "Obec", "Okres", "Sídliště"] },
+            { q: "Co je to státní rozpočet?", a: "Plán příjmů a výdajů státu", o: ["Peníze v bance", "Plán příjmů a výdajů státu", "Daně občanů", "Sbírka zákonů"] },
+            { q: "Kdo má v ČR v rukou soudní moc?", a: "Nezávislé soudy", o: ["Prezident", "Policie", "Nezávislé soudy", "Starostové"] },
+            { q: "Jak se nazývá právo vyjádřit svůj názor?", a: "Svoboda projevu", o: ["Vlastnické právo", "Svoboda projevu", "Právo na život", "Právo na vzdělání"] },
+            { q: "Od kolika let vzniká v ČR trestní odpovědnost?", a: "15 let", o: ["12 let", "15 let", "18 let", "21 let"] },
+            { q: "Co je to korupce?", a: "Úplatkářství", o: ["Hlasování", "Úplatkářství", "Demonstrace", "Charita"] },
+            { q: "Jaké barvy má vlajka ČR?", a: "Bílá, červená, modrá", o: ["Bílá a červená", "Bílá, červená, modrá", "Zelená a žlutá", "Modrá se hvězdami"] },
+            { q: "Kdo stojí v čele obecního úřadu?", a: "Starosta", o: ["Hejtman", "Starosta", "Ministr", "Ředitel"] }
+        ];
+
+        // LOGIKA PRO NEOPAKOVÁNÍ OTÁZEK
+        let availableQuestions = [...questions];
+
+        let currentPlayer = 1;
+        let questionTimer;
+        let timeLeft = 10;
+        let boardState = Array(28).fill(null);
+
+        const adj = [[1, 2], [0, 2, 3, 4], [0, 1, 4, 5], [1, 4, 6, 7], [1, 2, 3, 5, 7, 8], [2, 4, 8, 9], [3, 7, 10, 11], [3, 4, 6, 8, 11, 12], [4, 5, 7, 9, 12, 13], [5, 8, 13, 14], [6, 11, 15, 16], [6, 7, 10, 12, 16, 17], [7, 8, 11, 13, 17, 18], [8, 9, 12, 14, 18, 19], [9, 13, 19, 20], [10, 16, 21, 22], [10, 11, 15, 17, 22, 23], [11, 12, 16, 18, 23, 24], [12, 13, 17, 19, 24, 25], [13, 14, 18, 20, 25, 26], [14, 19, 26, 27], [15, 22], [15, 16, 21, 23], [16, 17, 22, 24], [17, 18, 23, 25], [18, 19, 24, 26], [19, 20, 25, 27], [20, 26]];
+        const sides = { left: [0, 1, 3, 6, 10, 15, 21], right: [0, 2, 5, 9, 14, 20, 27], bottom: [21, 22, 23, 24, 25, 26, 27] };
+
+        function createBoard() {
+            const container = document.getElementById('board');
+            container.innerHTML = '';
+            for (let i = 0; i < 28; i++) {
+                if (i === 0 || i === 1 || i === 3 || i === 6 || i === 10 || i === 15 || i === 21) {
+                    const row = document.createElement('div');
+                    row.className = 'hex-row';
+                    container.appendChild(row);
+                }
+                const outline = document.createElement('div');
+                outline.className = 'hex-outline'; outline.id = `out-${i}`;
+                const hex = document.createElement('div');
+                hex.className = 'hexagon'; hex.innerText = i + 1;
+                hex.onclick = () => onHexClick(i);
+                outline.appendChild(hex);
+                container.lastChild.appendChild(outline);
+            }
+            updateUI();
+        }
+
+        function onHexClick(idx) {
+            if (boardState[idx] !== null && boardState[idx] !== 0) return;
+            showQuiz(idx);
+        }
+
+        
+function showQuiz(idx) {
+            const modal = document.getElementById('quiz-modal');
+            const indicator = document.getElementById('modal-team-indicator');
+            const timerDisplay = document.getElementById('timer-display');
+            
+            if (availableQuestions.length === 0) {
+                availableQuestions = [...questions];
+            }
+
+            const randomIndex = Math.floor(Math.random() * availableQuestions.length);
+            const q = availableQuestions.splice(randomIndex, 1)[0];
+            
+            indicator.style.backgroundColor = currentPlayer === 1 ? '#1e3a8a' : '#b45309';
+            document.getElementById('question-text').innerText = q.q;
+            const grid = document.getElementById('options-grid');
+            grid.innerHTML = '';
+
+            timeLeft = 10;
+            timerDisplay.innerText = `⏳ ${timeLeft} s`;
+
+            clearInterval(questionTimer);
+
+            const timeoutAnswer = () => {
+                modal.style.display = 'none';
+                playSound('wrong');
+                boardState[idx] = 0;
+                document.getElementById(`out-${idx}`).className = `hex-outline neutral`;
+                switchPlayer();
+            };
+
+            questionTimer = setInterval(() => {
+                timeLeft--;
+                timerDisplay.innerText = `⏳ ${timeLeft} s`;
+
+                if (timeLeft <= 0) {
+                    clearInterval(questionTimer);
+                    timeoutAnswer();
+                }
+            }, 1000);
+
+            [...q.o].sort(() => Math.random() - 0.5).forEach(opt => {
+                const b = document.createElement('button');
+                b.className = 'option-btn'; 
+                b.innerText = opt;
+
+                b.onclick = () => {
+                    clearInterval(questionTimer);
+                    modal.style.display = 'none';
+
+                    if (opt === q.a) {
+                        playSound('correct');
+                        boardState[idx] = currentPlayer;
+                        document.getElementById(`out-${idx}`).className = `hex-outline player${currentPlayer}`;
+                        if (checkWin(currentPlayer)) showWin(currentPlayer);
+                    } else {
+                        playSound('wrong');
+                        boardState[idx] = 0;
+                        document.getElementById(`out-${idx}`).className = `hex-outline neutral`;
+                    }
+
+                    switchPlayer();
+                };
+
+                grid.appendChild(b);
+            });
+
+            modal.style.display = 'flex';
+        }
+
+
+        function switchPlayer() { currentPlayer = currentPlayer === 1 ? 2 : 1; updateUI(); }
+        
+        function updateUI() {
+            const s = document.getElementById('status-display');
+            s.innerText = currentPlayer === 1 ? "Jedná tým: ZÁKON ⚖️" : "Jedná tým: PRÁVO 🏛️";
+            document.getElementById('p1-ui').style.borderColor = currentPlayer === 1 ? '#3b82f6' : 'transparent';
+            document.getElementById('p1-ui').style.background = currentPlayer === 1 ? '#1e3a8a' : 'transparent';
+            document.getElementById('p2-ui').style.borderColor = currentPlayer === 2 ? '#f59e0b' : 'transparent';
+            document.getElementById('p2-ui').style.background = currentPlayer === 2 ? '#b45309' : 'transparent';
+        }
+
+        function checkWin(p) {
+            const owned = boardState.map((v, i) => v === p ? i : null).filter(v => v !== null);
+            const starts = owned.filter(i => sides.left.includes(i));
+            if (!starts.length) return false;
+            let q = [...starts], v = new Set(starts), r = false, b = false, head = 0;
+            while(head < q.length) {
+                let c = q[head++];
+                if (sides.right.includes(c)) r = true;
+                if (sides.bottom.includes(c)) b = true;
+                if (r && b) return true;
+                adj[c].forEach(n => { if (owned.includes(n) && !v.has(n)) { v.add(n); q.push(n); } });
+            }
+            return false;
+        }
+
+        function showWin(p) {
+            playSound('win');
+            document.getElementById('win-text').innerText = p === 1 ? "Tým Zákon úspěšně propojil všechny složky státu!" : "Tým Právo nastolil spravedlnost napříč celou zemí!";
+            document.getElementById('win-modal').style.display = 'flex';
+        }
+
+        function confirmReset() { if(confirm("Zahájit nový proces a vyčistit hrací pole?")) resetGame(); }
+        function resetGame() { location.reload(); }
+        window.onload = createBoard;
+    </script>
+</body>
+</html>
